@@ -1,0 +1,17 @@
+{
+  "name": "BiliFM 音乐电台",
+  "short_name": "BiliFM",
+  "description": "B 站观看历史私人音乐电台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#2f9e6f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

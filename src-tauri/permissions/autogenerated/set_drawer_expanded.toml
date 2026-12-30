@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-drawer-expanded"
+description = "Enables the set_drawer_expanded command without any pre-configured scope."
+commands.allow = ["set_drawer_expanded"]
+
+[[permission]]
+identifier = "deny-set-drawer-expanded"
+description = "Denies the set_drawer_expanded command without any pre-configured scope."
+commands.deny = ["set_drawer_expanded"]
