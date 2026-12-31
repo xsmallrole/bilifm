@@ -1,0 +1,23 @@
+[package]
+name = "bilifm_ohos"
+version = "0.6.0"
+edition = "2021"
+description = "BiliFM embedded Rust HTTP server N-API library for HarmonyOS"
+
+[lib]
+name = "bilifm_ohos"
+crate-type = ["cdylib"]
+
+[dependencies]
+bilifm_lib = { package = "bilifm", path = "../../src-tauri", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "debuginfo"

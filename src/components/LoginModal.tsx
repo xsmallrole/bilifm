@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { Loader2, RefreshCw, X } from 'lucide-react';
+import { ExternalLink, Loader2, RefreshCw, X } from 'lucide-react';
 import { api } from '../api/client';
+import { isHarmonyRuntime, openExternalUrlInHarmony } from '../harmonyBridge';
 
 interface LoginModalProps {
   open: boolean;
@@ -11,10 +12,12 @@ interface LoginModalProps {
 
 export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [qrRawUrl, setQrRawUrl] = useState<string>('');
   const [qrcodeKey, setQrcodeKey] = useState<string>('');
   const [statusText, setStatusText] = useState<string>('正在生成登录二维码…');
   const [expired, setExpired] = useState(false);
   const [loading, setLoading] = useState(false);
+  const isHarmony = isHarmonyRuntime();
 
   const loadQr = useCallback(async () => {
     setLoading(true);
@@ -28,15 +31,18 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
         color: { dark: '#0f172a', light: '#ffffff' },
       });
       setQrDataUrl(img);
+      setQrRawUrl(data.url);
       setQrcodeKey(data.qrcode_key);
-      setStatusText('请打开手机哔哩哔哩 App 扫一扫');
+      setStatusText(
+        isHarmony ? '可跳转本机授权，或用另一台设备 B 站扫码' : '请打开手机哔哩哔哩 App 扫一扫',
+      );
     } catch (err) {
       setStatusText(err instanceof Error ? err.message : '生成二维码失败');
       setExpired(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isHarmony]);
 
   useEffect(() => {
     if (open) {
@@ -109,6 +115,17 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
         </div>
 
         <p className="mt-3 text-xs font-medium text-white/80">{statusText}</p>
+
+        {isHarmony && qrRawUrl && !expired && !loading && (
+          <button
+            type="button"
+            onClick={() => openExternalUrlInHarmony(qrRawUrl)}
+            className="mt-2.5 inline-flex items-center justify-center gap-1.5 rounded-full bg-emerald-500/85 px-3.5 py-1.5 text-xs font-medium text-white shadow transition-colors hover:bg-emerald-500"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>打开授权链接登录</span>
+          </button>
+        )}
       </div>
     </div>
   );

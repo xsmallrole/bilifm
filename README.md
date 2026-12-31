@@ -2,7 +2,7 @@
 
 > 把你的 B 站观看历史变成一台豆瓣电台式的轻量级音乐收音机。
 
-**BiliFM** 是一款基于 **Tauri v2 + Rust (Axum) + React 19 + SQLite** 构建的跨平台桌面音乐电台应用（支持 **macOS Apple Silicon** 与 **Windows**），同时内置同源 Web 服务，局域网或 Tailscale 下的手机浏览器扫码即可共享同一套电台界面与曲库。
+**BiliFM** 是一款基于 **Rust (Axum) + React 19 + SQLite** 构建的跨平台轻量音乐电台应用，桌面端基于 **Tauri v2**（支持 **macOS Apple Silicon** 与 **Windows**），移动端新增 **HarmonyOS（API 26）** 独立原生壳（内嵌 Rust N-API 动态库 + ArkWeb + AVSession 播控），同时内置同源 Web 服务，局域网或 Tailscale 下的任意浏览器扫码即可共享同一套电台界面与曲库。
 
 ---
 
@@ -13,7 +13,7 @@
 - **迷你桌面挂件**：一键切换 `340 × 68 px` 桌面迷你条，支持拖拽、滚轮调音量、点击微进度条跳转，并独立记忆普通卡片与迷你挂件的窗口位置。
 - **三态窗口层级**：支持在「普通窗口 / 置顶悬浮 / 贴桌面沉底」间循环切换。
 - **经典三核心交互**：❤️ 红心加权、🗑️ 垃圾桶拉黑（附 4 秒撤销 + 一键拉黑该 UP 主）、⏭️ 切歌（15 秒内切歌自动降权）。
-- **原生媒体键接管**：完整接入 `Media Session API`，支持 macOS 控制中心、Windows 媒体悬浮条与手机锁屏切歌/封面展示。
+- **原生媒体键接管**：桌面与浏览器端接入 `Media Session API`（支持 macOS 控制中心、Windows 媒体悬浮条与手机锁屏切歌/封面展示）；鸿蒙端额外接入原生 `AVSession` 与 `AUDIO_PLAYBACK` 后台长时任务，息屏或切后台持续连播。
 
 ### 六大兆赫（MHz）与智能调度
 | 兆赫 | 说明 |
@@ -40,21 +40,22 @@
 ## 架构概览
 
 ```text
-┌────────────────────────────────────────────────────────────────┐
-│                   Tauri v2 桌面壳 (macOS / Windows)             │
-│  ┌──────────────────────────┐    ┌──────────────────────────┐  │
-│  │  原生 WebView (React 19)  │    │  手机浏览器 (LAN/TS)      │  │
-│  └────────────┬─────────────┘    └────────────┬─────────────┘  │
-│               └──────────────┬────────────────┘                │
-│                              ▼ HTTP (含 Range 流式代理)          │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │        内嵌 Rust Axum 服务 (默认 127.0.0.1:18420)          │  │
-│  │  • rust-embed 托管前端静态资源     • WBI 签名 & B 站接口裸调 │  │
-│  │  • 15 分钟增量同步 & 探索发现引擎   • PIN Cookie 鉴权中间件  │  │
-│  └───────────────────────────┬──────────────────────────────┘  │
-│                              ▼                                 │
-│                   SQLite (rusqlite bundled, WAL)               │
-└────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│  Tauri v2 桌面壳 (macOS / Windows) │ HarmonyOS API 26 原生壳 (ArkTS)  │
+│  ┌──────────────────────────┐      │ ┌────────────────────────────┐  │
+│  │  原生 WebView (React 19)  │      │ │  ArkWeb + AVSession 播控    │  │
+│  │  + 局域网手机浏览器        │      │ │  + AUDIO_PLAYBACK 后台保活  │  │
+│  └────────────┬─────────────┘      │ └─────────────┬──────────────┘  │
+│               └─────────────────┬──┘───────────────┘                 │
+│                                 ▼ HTTP (含 Range 流式代理)            │
+│  ┌────────────────────────────────────────────────────────────────┐  │
+│  │     共享 Rust Axum 核心 (桌面内嵌 / 鸿蒙 N-API .so / 独立服务)    │  │
+│  │  • rust-embed 托管前端静态资源       • WBI 签名 & B 站接口裸调    │  │
+│  │  • 15 分钟增量同步 & 探索发现引擎     • PIN Cookie 鉴权中间件     │  │
+│  └──────────────────────────────┬─────────────────────────────────┘  │
+│                                 ▼                                    │
+│                      SQLite (rusqlite bundled, WAL)                  │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
 更详细的数据表、过滤规则、API 契约与调度算法见 [SPEC.md](SPEC.md)。
@@ -78,8 +79,13 @@ bilifm/
 │   │   ├── LoginModal.tsx      # B 站扫码登录弹窗
 │   │   └── PinGate.tsx         # 局域网非本机 PIN 验证界面
 │   ├── hooks/useRadioPlayer.ts # HTML5 Audio、感知音量曲线、音质降级、预抽队列与 MediaSession
-│   └── tauriBridge.ts          # Tauri 窗口/托盘 IPC 封装（浏览器端自动降级）
-└── src-tauri/                  # Tauri v2 + Axum Rust 后端
+│   ├── tauriBridge.ts          # Tauri 窗口/托盘 IPC 封装（浏览器端自动降级）
+│   └── harmonyBridge.ts        # HarmonyOS ArkWeb JS 桥接（AVSession 同步与外链跳转）
+├── harmony/                    # HarmonyOS API 26 (Stage 模型) 原生应用工程
+│   ├── native-rust/            # Rust + C N-API 桥接，交叉编译为 arm64-v8a libbilifm_ohos.so
+│   ├── entry/src/main/ets/     # EntryAbility、ArkWeb 承载页、AVSession 与后台保活控制器
+│   └── scripts/build-harmony.sh # 一键构建脚本（前端 -> Rust ARM64 -> hvigorw HAP）
+└── src-tauri/                  # Tauri v2 + 共享 Rust Axum 核心（desktop feature 可选）
     └── src/
         ├── main.rs / desktop.rs # 桌面入口、无边框毛玻璃窗口、迷你模式与系统托盘
         ├── bin/bilifm-server.rs # 无头独立后端入口（支持直接浏览器调试）
@@ -100,6 +106,7 @@ bilifm/
 - **Rust** stable 工具链（`rustup` / `cargo`）
 - **macOS**：Xcode Command Line Tools
 - **Windows**：Visual Studio C++ Build Tools + WebView2 Runtime
+- **HarmonyOS（API 26，可选）**：DevEco Studio 26.0.1+（含 OpenHarmony API 26 SDK）+ `rustup target add aarch64-unknown-linux-ohos`
 
 ### 1. 安装前端依赖并启动开发模式
 
@@ -134,7 +141,23 @@ npm run build
 npx tauri build
 ```
 
-构建产物位于 `src-tauri/target/release/bundle/`（macOS 为 `.app` / `.dmg`，Windows 为 `.exe` / `.msi`）。仓库同时内置了 `.github/workflows/release.yml`，推送形如 `v0.5.0` 的标签时会自动构建 macOS (Apple Silicon) 与 Windows (x64) 安装包并发布到 GitHub Release。
+构建产物位于 `src-tauri/target/release/bundle/`（macOS 为 `.app` / `.dmg`，Windows 为 `.exe` / `.msi`）。仓库同时内置了 `.github/workflows/release.yml`，推送形如 `v0.6.0` 的标签时会自动构建 macOS (Apple Silicon) 与 Windows (x64) 安装包并发布到 GitHub Release。
+
+### 5. 编译与运行 HarmonyOS（API 26）版本
+
+```bash
+# 首次安装 OpenHarmony ARM64 Rust 编译目标
+rustup target add aarch64-unknown-linux-ohos
+
+# 一键构建前端、交叉编译 libbilifm_ohos.so 并打包 API 26 HAP
+# 若 DevEco Studio 不在默认路径，可通过 DEVECO_HOME 指定
+./harmony/scripts/build-harmony.sh release
+```
+
+构建完成后产出未签名安装包 `harmony/entry/build/default/outputs/default/entry-default-unsigned.hap`。如需真机或模拟器运行：
+1. 使用 DevEco Studio 打开 `harmony/` 目录；
+2. 连接鸿蒙真机或启动 ARM64 模拟器后，在 **File → Project Structure → Signing Configs** 勾选 **Automatically generate signature** 自动配置调试签名；
+3. 点击 **Run** 即可安装运行（支持手机、平板与 2in1 设备，数据库保存在应用沙箱 `filesDir/bilifm.db`）。
 
 ---
 

@@ -520,7 +520,7 @@ export function SettingsPanel({
         )}
       </div>
 
-      <p className="pb-0.5 text-center text-[10px] text-white/35">BiliFM v0.5.0</p>
+      <p className="pb-0.5 text-center text-[10px] text-white/35">BiliFM v0.6.0</p>
     </div>
   );
 }

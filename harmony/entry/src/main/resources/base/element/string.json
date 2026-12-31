@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "BiliFM B 站观看历史音乐电台"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "BiliFM 私人音乐电台"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "BiliFM"
+    }
+  ]
+}

@@ -5,6 +5,18 @@ All notable changes to **BiliFM** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) starting from `0.5.0`.
 
+## [0.6.0] - 2027-01-01
+
+### Added
+- **HarmonyOS（API 26）原生版本**：新增完整 `harmony/` Stage 模型工程（`targetSdkVersion: 26.0.1`、`compatibleSdkVersion: 26.0.0`，支持 `phone` / `tablet` / `2in1` 设备），实现免 PC 独立运行。
+- **内嵌 Rust N-API 动态库 (`libbilifm_ohos.so`)**：新增 `harmony/native-rust` 交叉编译模块（`aarch64-unknown-linux-ohos`），复用全部 Axum 后端、SQLite 曲库、WBI 签名与 Range 流式音频代理，仅依赖系统 `libace_napi.z.so`、`libhilog_ndk.z.so` 与 `libc.so`，前端静态资源编译期打包内置。
+- **系统播控与后台音频保活**：接入 `@kit.AVSessionKit`（播控中心/锁屏/蓝牙耳机控制播放、暂停、切歌、拖拽进度与封面元数据展示）与 `@kit.BackgroundTasksKit`（`AUDIO_PLAYBACK` 后台长时任务），熄屏或切后台不中断听歌。
+- **ArkWeb 与前端鸿蒙桥接**：新增 `src/harmonyBridge.ts`，支持 ArkWeb 免手势自动连播、外链（原视频 / B 站授权链接）跳转系统浏览器或 B 站 App，以及鸿蒙端一键跳转授权登录入口。
+- **一键构建脚本**：新增 `harmony/scripts/build-harmony.sh`，自动完成前端构建、Rust ARM64 交叉编译、符号裁剪与 `hvigorw assembleHap` 打包。
+
+### Changed
+- **Rust 核心与桌面壳解耦**：在 `src-tauri/Cargo.toml` 中将 `desktop`（Tauri）改为默认可选 feature，使桌面端与鸿蒙端 100% 共享同一套核心后端代码而互不影响。
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

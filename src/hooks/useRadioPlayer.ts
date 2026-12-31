@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, coverUrl, streamUrl } from '../api/client';
 import {
+  registerHarmonyControls,
+  updateHarmonyMetadata,
+  updateHarmonyPlaybackState,
+} from '../harmonyBridge';
+import {
   channelLabel,
   type AudioQualityTier,
   type ChannelId,
@@ -986,12 +991,27 @@ export function useRadioPlayer(options: {
       });
   }, [buildTrackStreamUrl, enabled, getEffectiveCaps, loadTrackIntoAudio, prefetchNext]);
 
-  // Register Media Session action handlers ONCE (via refs) to avoid per-second XPC churn
-  const mediaActionsRef = useRef({ togglePlay, skipNext, seekTo });
-  mediaActionsRef.current = { togglePlay, skipNext, seekTo };
+  // Register Media Session + HarmonyOS AVSession action handlers ONCE (via refs) to avoid per-second XPC churn
+  const mediaActionsRef = useRef({ togglePlay, skipNext, seekTo, toggleLike });
+  mediaActionsRef.current = { togglePlay, skipNext, seekTo, toggleLike };
 
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    const unregisterHarmony = registerHarmonyControls({
+      play: () => {
+        if (audioRef.current?.paused) mediaActionsRef.current.togglePlay();
+      },
+      pause: () => {
+        if (audioRef.current && !audioRef.current.paused) mediaActionsRef.current.togglePlay();
+      },
+      togglePlay: () => mediaActionsRef.current.togglePlay(),
+      next: () => mediaActionsRef.current.skipNext(),
+      seekTo: (sec: number) => {
+        if (Number.isFinite(sec)) mediaActionsRef.current.seekTo(sec);
+      },
+      toggleLike: () => mediaActionsRef.current.toggleLike(),
+    });
+
+    if (!('mediaSession' in navigator)) return unregisterHarmony;
     const safeSetHandler = (
       action: MediaSessionAction,
       handler: MediaSessionActionHandler | null,
@@ -1016,41 +1036,63 @@ export function useRadioPlayer(options: {
         mediaActionsRef.current.seekTo(details.seekTime);
       }
     });
+    return unregisterHarmony;
   }, []);
 
-  // Update Media Session metadata ONLY when track or channel actually changes
+  // Update Media Session + HarmonyOS AVSession metadata ONLY when track or channel actually changes
   useEffect(() => {
-    if (!('mediaSession' in navigator) || !currentTrack) return;
+    if (!currentTrack) return;
     const artSrc = currentTrack.cover_url
       ? `${window.location.origin}${coverUrl(currentTrack.cover_url)}`
-      : undefined;
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title:
-          currentTrack.page_count > 1 && currentTrack.part_title
-            ? `${currentTrack.title} · P${currentTrack.page_num} ${currentTrack.part_title}`
-            : currentTrack.title,
-        artist: currentTrack.author_name,
-        album: `BiliFM · ${channelLabel(channel)}`,
-        artwork: artSrc ? [{ src: artSrc, sizes: '512x512', type: 'image/jpeg' }] : [],
-      });
-    } catch {
-      // ignore unsupported browser metadata shape
+      : '';
+    const displayTitle =
+      currentTrack.page_count > 1 && currentTrack.part_title
+        ? `${currentTrack.title} · P${currentTrack.page_num} ${currentTrack.part_title}`
+        : currentTrack.title;
+    const albumName = `BiliFM · ${channelLabel(channel)}`;
+
+    updateHarmonyMetadata({
+      assetId: `${currentTrack.bvid}_${currentTrack.cid}`,
+      title: displayTitle,
+      artist: currentTrack.author_name,
+      album: albumName,
+      coverUrl: artSrc,
+      durationMs: Math.round((duration || currentTrack.duration || 0) * 1000),
+      isLiked: Boolean(currentTrack.is_liked),
+    });
+
+    if ('mediaSession' in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: displayTitle,
+          artist: currentTrack.author_name,
+          album: albumName,
+          artwork: artSrc ? [{ src: artSrc, sizes: '512x512', type: 'image/jpeg' }] : [],
+        });
+      } catch {
+        // ignore unsupported browser metadata shape
+      }
     }
     lastPosSyncAtRef.current = 0;
   }, [
     channel,
+    duration,
     currentTrack?.id,
+    currentTrack?.bvid,
+    currentTrack?.cid,
     currentTrack?.title,
     currentTrack?.author_name,
     currentTrack?.cover_url,
+    currentTrack?.duration,
+    currentTrack?.is_liked,
     currentTrack?.page_num,
     currentTrack?.page_count,
     currentTrack?.part_title,
   ]);
 
-  // Update Media Session playbackState ONLY when playing state toggles
+  // Update Media Session + HarmonyOS AVSession playbackState ONLY when playing state toggles
   useEffect(() => {
+    updateHarmonyPlaybackState(isPlaying, currentTimeRef.current * 1000, duration * 1000);
     if (!('mediaSession' in navigator)) return;
     try {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
@@ -1058,25 +1100,27 @@ export function useRadioPlayer(options: {
       // ignore
     }
     lastPosSyncAtRef.current = 0;
-  }, [isPlaying]);
+  }, [isPlaying, duration]);
 
-  // Keep Media Session position state in sync (throttled to <= 1 update / 2s to avoid XPC spam)
+  // Keep Media Session + HarmonyOS AVSession position state in sync (throttled to <= 1 update / 2s)
   useEffect(() => {
-    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
     if (duration <= 0 || !Number.isFinite(currentTime)) return;
     const now = Date.now();
     if (now - lastPosSyncAtRef.current < 2000 && currentTime > 1) return;
     lastPosSyncAtRef.current = now;
+    const clampedPos = Math.min(currentTime, duration);
+    updateHarmonyPlaybackState(isPlaying, clampedPos * 1000, duration * 1000);
+    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
     try {
       navigator.mediaSession.setPositionState({
         duration,
         playbackRate: 1,
-        position: Math.min(currentTime, duration),
+        position: clampedPos,
       });
     } catch {
       // ignore invalid state errors while seeking
     }
-  }, [currentTime, duration]);
+  }, [currentTime, duration, isPlaying]);
 
   const reloadIfEmpty = useCallback(async () => {
     if (!currentTrackRef.current) {

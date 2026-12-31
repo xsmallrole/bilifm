@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "0.6.0",
+  "description": "BiliFM HarmonyOS entry module",
+  "main": "",
+  "author": "BiliFM Contributors",
+  "license": "MIT",
+  "dependencies": {
+    "libbilifm_ohos.so": "file:./src/main/cpp/types/libbilifm_ohos"
+  }
+}

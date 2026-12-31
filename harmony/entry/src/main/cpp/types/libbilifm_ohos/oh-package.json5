@@ -1,0 +1,6 @@
+{
+  "name": "libbilifm_ohos.so",
+  "types": "./Index.d.ts",
+  "version": "0.6.0",
+  "description": "BiliFM embedded Rust HTTP server N-API module"
+}

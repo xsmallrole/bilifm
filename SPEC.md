@@ -1,14 +1,15 @@
 # BiliFM — B 站观看历史音乐电台技术规格书
 
-> 本文档与当前 **`v0.5.0`** 实现保持同步，描述 BiliFM 的架构边界、界面规格、推荐/过滤算法、数据模型与接口契约。
+> 本文档与当前 **`v0.6.0`** 实现保持同步，描述 BiliFM 的架构边界、界面规格、推荐/过滤算法、数据模型与接口契约。
 
 ## 1. 技术栈与项目边界
 
 | 模块 | 选型 | 说明 |
 | :--- | :--- | :--- |
-| **桌面壳** | Tauri v2 (Rust) | 原生 WebView（macOS WKWebView / Windows WebView2），支持无边框毛玻璃小窗、迷你桌面挂件、系统托盘与跨平台打包 |
-| **内嵌后端** | Rust + `axum` + `reqwest` + `tokio` | 随桌面应用启动的异步 HTTP 服务（亦支持独立无头二进制 `bilifm-server`），负责 B 站接口调用、WBI 签名、定时同步、探索发现挖掘、收藏夹/单曲导入与音频流代理 |
-| **持久化** | SQLite（`rusqlite` 开启 `bundled` 特性） | 单文件存储，桌面端使用 Tauri `app_data_dir()`（独立后端模式默认 `./data/bilifm.db`），Unix 侧文件权限设 `0600`，避免外部动态库依赖 |
+| **桌面壳** | Tauri v2 (Rust) | 原生 WebView（macOS WKWebView / Windows WebView2），支持无边框毛玻璃小窗、迷你桌面挂件、系统托盘与跨平台打包（通过 Cargo `desktop` feature 与核心后端解耦） |
+| **鸿蒙壳** | HarmonyOS API 26 (ArkTS Stage + ArkWeb) | 独立移动端/平板/2in1 原生壳，通过 N-API 动态库 `libbilifm_ohos.so` 进程内拉起同一套 Rust Axum 服务，接入 `AVSession` 播控与 `AUDIO_PLAYBACK` 后台长时任务 |
+| **内嵌后端** | Rust + `axum` + `reqwest` + `tokio` | 随桌面应用或鸿蒙进程启动的异步 HTTP 服务（亦支持独立无头二进制 `bilifm-server`），负责 B 站接口调用、WBI 签名、定时同步、探索发现挖掘、收藏夹/单曲导入与音频流代理 |
+| **持久化** | SQLite（`rusqlite` 开启 `bundled` 特性） | 单文件存储，桌面端使用 Tauri `app_data_dir()`，鸿蒙端使用应用沙箱 `filesDir/bilifm.db`（独立后端模式默认 `./data/bilifm.db`），Unix 侧文件权限设 `0600`，避免外部动态库依赖 |
 | **前端** | React 19 + TypeScript + Vite + Tailwind CSS v4 | 构建产物由 `rust-embed` 打进后端二进制，桌面 WebView 与手机浏览器访问同一份静态资源 |
 | **二维码渲染** | 前端 `qrcode` 库 | 后端仅返回 B 站登录 URL 与局域网访问地址，不在 Rust 侧引入图片编解码依赖 |
 
@@ -53,6 +54,11 @@
 * 视口宽度 `< 560 px` 时自动切换为竖屏电台卡片：居中大封面、大尺寸触控按钮、底部抽屉切换兆赫与设置，附带 PWA `manifest.json`。
 * **前端 1 首预抽队列**：播放当前曲目时提前调用 `/api/radio/next?channel=...&exclude={currentId}` 预抽 1 首 `nextTrack` 并调用 `/api/radio/prefetch` 预热直链缓存，切歌与自然播完时零延迟切换 `<audio>.src`。
 * **启动恢复**：各终端通过 `localStorage` 独立记住上次兆赫、音量与最后一首歌，重新打开默认处于暂停态。
+
+### 2.4 HarmonyOS（API 26）原生集成规范
+* **进程内 Rust 引擎**：`EntryAbility.onCreate` 调用 `libbilifm_ohos.so` 导出的 `startServer(filesDir + '/bilifm.db')`，同步完成端口绑定并在后台 2 线程 Tokio 运行时启动完整 Axum 服务；`onDestroy` 调用 `stopServer()` 优雅回收。
+* **ArkWeb 承载与桥接**：`Index.ets` 加载 `http://127.0.0.1:<port>/`，关闭媒体播放手势限制（`mediaPlayGestureAccess(false)`）以保障后台自动连播；通过 `javaScriptProxy` 注入 `window.bilifmHarmony`（`updateMetadata` / `updatePlaybackState` / `openExternalUrl`），外链跳转自动交由系统浏览器或 B 站 App 处理。
+* **播控中心与后台保活**：`MediaSessionController.ets` 创建并激活 `AVSession`（`audio` 类型），接收锁屏/播控中心/蓝牙耳机发出的 `play`、`pause`、`playNext`、`seek` 事件回传 ArkWeb；播放时申请 `backgroundTaskManager.BackgroundMode.AUDIO_PLAYBACK` 长时任务（暂停 30 秒后自动释放以节省电量），并在 `module.json5` 声明 `audioPlayback` 与 `ohos.permission.KEEP_BACKGROUND_RUNNING`。
 
 ---
 
@@ -227,4 +233,4 @@ CREATE TABLE IF NOT EXISTS kv_store (
 * `MINOR`（`0.x.0`）：向后兼容的新功能
 * `MAJOR`（`1.0.0`）：首个长期稳定版或破坏性变更
 
-每次发版同步更新以下 5 处版本号：`package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src/components/SettingsPanel.tsx`，并在 `CHANGELOG.md` 记录变更。
+每次发版同步更新以下 9 处版本号：`package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`、`src/components/SettingsPanel.tsx`、`harmony/AppScope/app.json5`（含 `versionCode`）、`harmony/entry/oh-package.json5`、`harmony/entry/src/main/cpp/types/libbilifm_ohos/oh-package.json5`、`harmony/native-rust/Cargo.toml`，并在 `CHANGELOG.md` 记录变更。

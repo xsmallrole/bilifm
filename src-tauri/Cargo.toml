@@ -1,9 +1,13 @@
 [package]
 name = "bilifm"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "BiliFM - Bilibili Watch History Music Radio"
 default-run = "bilifm"
+
+[features]
+default = ["desktop"]
+desktop = ["dep:tauri", "dep:tauri-build"]
 
 [lib]
 name = "bilifm_lib"
@@ -12,16 +16,17 @@ path = "src/lib.rs"
 [[bin]]
 name = "bilifm"
 path = "src/main.rs"
+required-features = ["desktop"]
 
 [[bin]]
 name = "bilifm-server"
 path = "src/bin/bilifm-server.rs"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = [], optional = true }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"], optional = true }
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "gzip"] }

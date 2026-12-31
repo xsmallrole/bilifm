@@ -1,5 +1,6 @@
 pub mod bili;
 pub mod db;
+#[cfg(feature = "desktop")]
 pub mod desktop;
 pub mod error;
 pub mod models;

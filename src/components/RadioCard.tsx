@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { coverUrl, formatTime } from '../api/client';
+import { openExternalUrlInHarmony } from '../harmonyBridge';
 import type { WindowLayer } from '../tauriBridge';
 import {
   CHANNELS,
@@ -324,7 +325,12 @@ export function RadioCard({
               href={bilibiliVideoUrl}
               target="_blank"
               rel="noreferrer"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (openExternalUrlInHarmony(bilibiliVideoUrl)) {
+                  e.preventDefault();
+                }
+              }}
               title="在 B 站打开原视频"
               className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white opacity-90 ring-1 ring-white/20 backdrop-blur-md transition-all hover:bg-black/65 sm:h-6 sm:w-6 sm:opacity-0 sm:group-hover:opacity-100"
             >
